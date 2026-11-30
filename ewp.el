@@ -4026,8 +4026,8 @@ screenshots from TV, for instance."
 		  output)
     output))
 
-(defun ewp-time-trim-video (file start &optional end)
-  "Trim START seconds from FILE and convert into mp4.
+(defun ewp-time-trim-video (file seconds &optional end)
+  "Trim SECONDS seconds from the start of FILE and convert into mp4.
 If END, trim from the end instead."
   (interactive "fVideo file: \nnTrim seconds: \nP")
   (let ((output (ewp--temp-name "video-" ".mp4")))
@@ -4035,8 +4035,8 @@ If END, trim from the end instead."
 	(call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
 		      "-i" (expand-file-name file)
 		      "-ss" (format "00:%02d:%02d"
-				    (/ start 60)
-				    (mod start 60))
+				    (/ seconds 60)
+				    (mod seconds 60))
 		      output)
       (with-temp-buffer
 	(call-process "ffprobe" nil t nil
@@ -4053,7 +4053,7 @@ If END, trim from the end instead."
 			   :duration))))
 	  (call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
 			"-i" (expand-file-name file)
-			"-t" (format "%.2f" (- duration start))
+			"-t" (format "%.2f" (- duration seconds))
 			output))))
     (ewp-insert-video-file output)))
 
