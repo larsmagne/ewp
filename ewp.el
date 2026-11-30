@@ -4032,6 +4032,7 @@ If END, trim from the end instead."
   (interactive "fVideo file: \nnTrim seconds: \nP")
   (let ((output (ewp--temp-name "video-" ".mp4")))
     (if (not end)
+	;; Chop of the first few seconds.
 	(call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
 		      "-i" (expand-file-name file)
 		      "-ss" (format "00:%02d:%02d"
@@ -4039,6 +4040,7 @@ If END, trim from the end instead."
 				    (mod seconds 60))
 		      output)
       (with-temp-buffer
+	;; First find the duration of the file.
 	(call-process "ffprobe" nil t nil
 		      "-i" (expand-file-name file)
 		      "-v" "error"
@@ -4051,6 +4053,7 @@ If END, trim from the end instead."
 		(plist-get (plist-get (json-parse-buffer :object-type 'plist)
 				      :format)
 			   :duration))))
+	  ;; Then chop off the end.
 	  (call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
 			"-i" (expand-file-name file)
 			"-t" (format "%.2f" (- duration seconds))
