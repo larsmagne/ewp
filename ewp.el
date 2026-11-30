@@ -4033,7 +4033,7 @@ If END, trim from the end instead."
   (let ((output (ewp--temp-name "video-" ".mp4")))
     (if (not end)
 	;; Chop of the first few seconds.
-	(call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
+	(call-process "ffmpeg" nil nil nil
 		      "-i" (expand-file-name file)
 		      "-ss" (format "00:%02d:%02d"
 				    (/ seconds 60)
@@ -4054,7 +4054,7 @@ If END, trim from the end instead."
 				      :format)
 			   :duration))))
 	  ;; Then chop off the end.
-	  (call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
+	  (call-process "ffmpeg" nil nil nil
 			"-i" (expand-file-name file)
 			"-t" (format "%.2f" (- duration seconds))
 			output))))
