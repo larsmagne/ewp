@@ -4026,16 +4026,35 @@ screenshots from TV, for instance."
 		  output)
     output))
 
-(defun ewp-time-trim-video (file start)
-  "Trim START seconds from FILE and convert into mp4."
-  (interactive "fVideo file: \nnTrim seconds at start: ")
+(defun ewp-time-trim-video (file start &optional end)
+  "Trim START seconds from FILE and convert into mp4.
+If END, trim from the end instead."
+  (interactive "fVideo file: \nnTrim seconds: \nP")
   (let ((output (ewp--temp-name "video-" ".mp4")))
-    (call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
-		  "-i" (expand-file-name file)
-		  "-ss" (format "00:%02d:%02d"
-				(/ start 60)
-				(mod start 60))
-		  output)
+    (if (not end)
+	(call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
+		      "-i" (expand-file-name file)
+		      "-ss" (format "00:%02d:%02d"
+				    (/ start 60)
+				    (mod start 60))
+		      output)
+      (with-temp-buffer
+	(call-process "ffprobe" nil t nil
+		      "-i" (expand-file-name file)
+		      "-v" "error"
+		      "-show_entries"
+		      "format=duration"
+		      "-output_format" "json")
+	(goto-char (point-min))
+	(let ((duration
+	       (string-to-number
+		(plist-get (plist-get (json-parse-buffer :object-type 'plist)
+				      :format)
+			   :duration))))
+	  (call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
+			"-i" (expand-file-name file)
+			"-t" (format "%.2f" (- duration start))
+			output))))
     (ewp-insert-video-file output)))
 
 (defun ewp-concatenate-images ()
