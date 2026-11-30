@@ -3758,7 +3758,8 @@ FUZZ (the numerical prefix) says how much fuzz to apply."
   (when-let ((image (get-text-property (point) 'display)))
     (when (and (consp image)
 	       (eq (car image) 'image))
-      (when-let ((file (plist-get (cdr image) :original-file)))
+      (when-let ((file (and (not (plist-get (cdr image) :original-datap))
+			    (plist-get (cdr image) :original-file))))
 	(if (plist-get (cdr image) :file)
 	    (plist-put (cdr image) :file file)
 	  (plist-put (cdr image) :data
