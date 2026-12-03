@@ -419,17 +419,41 @@ If ALL (the prefix), load all the posts in the blog."
 	  (or (cadr (assoc address ewp-address-map))
 	      address)))
 
+(defun ewp-get-post (blog-xmlrpc user-name password blog-id post-id)
+  "Retrieve a single post from the weblog system.  Uses wp.getPost."
+  (xml-rpc-method-call blog-xmlrpc "wp.getPost" blog-id user-name password
+                       post-id))
+
+(defun ewp--get-post (address id &optional pagep)
+  "Return the data for the post ID on ADDRESS.
+If PAGEP, ID is a page instead."
+  (if pagep
+      (let ((auth (ewp-auth address)))
+        (xml-rpc-method-call (ewp-xmlrpc-url address)
+                             "wp.getPage" nil id
+                             (cl-getf auth :user)
+                             (funcall (cl-getf auth :secret))))
+    (ewp-call 'ewp-get-post address id)))
+
+(defun ewp--post-thumbnail-id (post)
+  "Return the ID of the featured image of POST as a number, or nil."
+  (let* ((thumbnail (cdr (assoc "post_thumbnail" post)))
+         ;; wp.getPost returns the featured image as a media item
+         ;; struct (or an empty array if there is none).
+         (id (or (and (consp thumbnail)
+                      (cdr (assoc "attachment_id" thumbnail)))
+                 ;; Pages (from wp.getPage) use the old field name.
+                 (cdr (assoc "wp_post_thumbnail" post)))))
+    (cond
+     ((numberp id)
+      (and (plusp id) id))
+     ((and (stringp id)
+           (string-match-p "\\`[0-9]+\\'" id))
+      (string-to-number id)))))
+
 (defun ewp-get-post-content (address id &optional pagep)
-  (let* ((auth (ewp-auth (or address ewp-address)))
-	 (post (apply
-		#'xml-rpc-method-call
-		`(,(ewp-xmlrpc-url (or address ewp-address))
-		  ,@(if pagep
-			'("wp.getPage" nil)
-		      '("metaWeblog.getPost"))
-		  ,id ,(cl-getf auth :user)
-		  ,(funcall (cl-getf auth :secret))))))
-    (cdr (assoc "description" post))))  
+  (let ((post (ewp--get-post (or address ewp-address) id pagep)))
+    (cdr (assoc (if pagep "description" "post_content") post))))
 
 (defvar ewp-post-data)
 
@@ -437,26 +461,20 @@ If ALL (the prefix), load all the posts in the blog."
   "Edit the post under point."
   (interactive)
   (let* ((data (get-text-property (point) 'vtable-object))
-	 (pagep (assoc "page_id" data))
-	 (id (or id (if pagep
-			(cdr (assoc "page_id" data))
-		      (cdr (assoc "post_id" data)))))
-	 (auth (ewp-auth (or address ewp-address)))
-	 (post (apply
-		#'xml-rpc-method-call
-		`(,(ewp-xmlrpc-url (or address ewp-address))
-		  ,@(if pagep
-			'("wp.getPage" nil)
-		      '("metaWeblog.getPost"))
-		  ,id ,(cl-getf auth :user)
-		  ,(funcall (cl-getf auth :secret)))))
-	 (date (or (caddr (assoc "post_date" post))
-		   (caddr (assoc "date_created_gmt" post))))
-	 (status (cdr (assoc (if pagep
-				 "page_status"
-			       "post_status")
-			     post)))
-	 (address (or address ewp-address)))
+         (pagep (assoc "page_id" data))
+         (id (or id (if pagep
+                        (cdr (assoc "page_id" data))
+                      (cdr (assoc "post_id" data)))))
+         (address (or address ewp-address))
+         (post (ewp--get-post address id pagep))
+         ;; wp.getPost calls it "post_date_gmt" and wp.getPage calls it
+         ;; "date_created_gmt".
+         (date (or (caddr (assoc "post_date_gmt" post))
+                   (caddr (assoc "date_created_gmt" post))))
+         (status (cdr (assoc (if pagep
+                                 "page_status"
+                               "post_status")
+                             post))))
     (switch-to-buffer (format "*%s edit*" id))
     (erase-buffer)
     ;; Bind `ewp--edit-address' here so that the hook can do stuff
@@ -465,25 +483,33 @@ If ALL (the prefix), load all the posts in the blog."
     (let ((ewp--edit-address address))
       (ewp-edit-mode))
     (setq-local ewp-address address
-		ewp-post-data data)
-    (insert "Title: " (or (cdr (assoc "title" post)) "") "\n")
-    (insert "Categories: " (mapconcat 'identity (cdr (assoc "categories" post))
-				      ",")
-	    "\n")
+                ewp-post-data data)
+    (insert "Title: " (or (cdr (assoc (if pagep "title" "post_title") post))
+                          "")
+            "\n")
+    (insert "Categories: "
+            (mapconcat 'identity
+                       (if pagep
+                           (cdr (assoc "categories" post))
+                         (ewp--categories post))
+                       ",")
+            "\n")
     (insert "Status: " status "\n")
     (when (and (equal status "publish")
-	       (time-less-p (current-time) date))
+               (time-less-p (current-time) date))
       (insert (format-time-string "Schedule: %FT%T\n"
-				  (+ (float-time date)
-				     (car (current-time-zone))))))
+                                  (+ (float-time date)
+                                     (car (current-time-zone))))))
     (insert "\n")
-    (insert (or (cdr (assoc "description" post)) ""))
-    ;; wp.getPost has everything in one field, but we're using
-    ;; metaWeblog.getPost, which divides things over two fields.
-    (when-let ((more (cdr (assoc "mt_text_more" post))))
-      (when (cl-plusp (length more))
-	(ensure-empty-lines 1)
-	(insert more)))
+    (if (not pagep)
+        ;; wp.getPost has everything in one field.
+        (insert (or (cdr (assoc "post_content" post)) ""))
+      ;; wp.getPage divides things over two fields.
+      (insert (or (cdr (assoc "description" post)) ""))
+      (when-let ((more (cdr (assoc "mt_text_more" post))))
+        (when (cl-plusp (length more))
+          (ensure-empty-lines 1)
+          (insert more))))
     (goto-char (point-min))
     (ewp-save-buffer id)
     (setq-local ewp-post post)
@@ -663,10 +689,12 @@ If ALL (the prefix), load all the posts in the blog."
     (save-excursion
       (goto-char (point-min))
       (let ((headers nil)
-	    (post (copy-sequence (append ewp-post
-					 `(("title")
-					   ("description")
-					   ("categories")))))
+	    ;; Put fresh entries first so that we don't alter
+	    ;; `ewp-post' (or the entries returned from Wordpress).
+	    (post (append (list (list "title")
+				(list "description")
+				(list "categories"))
+			  (copy-sequence ewp-post)))
 	    (pagep (assoc "page_id" ewp-post))
 	    (auth (ewp-auth ewp-address)))
 	(while (looking-at "\\([^\n:]+\\): \\(.*\\)")
@@ -707,7 +735,7 @@ If ALL (the prefix), load all the posts in the blog."
 	 pagep
 	 ;; The old post/page ID if it's an edit.
 	 (or (cdr (assoc "page_id" post))
-	     (cdr (assoc "postid" post)))
+	     (cdr (assoc "post_id" post)))
 	 (ewp-xmlrpc-url ewp-address)
 	 (cl-getf auth :user)
 	 (funcall (cl-getf auth :secret))
@@ -737,6 +765,83 @@ If ALL (the prefix), load all the posts in the blog."
 (defun ewp-member (&rest values)
   (apply #'ewp-node 'member values))
 
+(defun ewp--categories-value (categories)
+  (ewp-value
+   (ewp-node 'array
+             (apply #'ewp-node
+                    'data
+                    (mapcar
+                     (lambda (cat)
+                       (ewp-value (ewp-node 'string cat)))
+                     categories)))))
+
+(defun ewp--page-struct (post)
+  "Return the struct wp.newPage/wp.editPage wants for POST."
+  (ewp-node
+   'struct
+   (ewp-member
+    (ewp-node 'name "title")
+    (ewp-value (ewp-get "title" post)))
+   (ewp-member
+    (ewp-node 'name "description")
+    (ewp-value (ewp-get "description" post)))
+   (ewp-member
+    (ewp-node 'name "dateCreated")
+    (ewp-node 'dateTime.iso8601 (ewp-get "date" post)))
+   (and (ewp-get "categories" post)
+        (ewp-member
+         (ewp-node 'name "categories")
+         (ewp--categories-value (ewp-get "categories" post))))))
+
+(defun ewp--post-struct (post publishp)
+  "Return the struct wp.newPost/wp.editPost wants for POST."
+  (ewp-node
+   'struct
+   (ewp-member
+    (ewp-node 'name "post_title")
+    (ewp-value (or (ewp-get "title" post)
+                   (ewp-get "post_title" post))))
+   (ewp-member
+    (ewp-node 'name "post_content")
+    (ewp-value (or (ewp-get "description" post)
+                   (ewp-get "post_content" post))))
+   ;; wp.newPost/wp.editPost don't have a "publish" parameter; the
+   ;; status goes in the struct instead.
+   (ewp-member
+    (ewp-node 'name "post_status")
+    (ewp-value (if publishp "publish" "draft")))
+   (and (ewp-get "date" post)
+        (ewp-member
+         (ewp-node 'name "post_date_gmt")
+         (ewp-value
+          (ewp-node 'dateTime.iso8601 (ewp-get "date" post)))))
+   ;; Categories are sent by name; this replaces the post's
+   ;; categories with the ones listed.
+   (and (ewp-get "categories" post)
+        (ewp-member
+         (ewp-node 'name "terms_names")
+         (ewp-value
+          (ewp-node
+           'struct
+           (ewp-member
+            (ewp-node 'name "category")
+            (ewp--categories-value (ewp-get "categories" post)))))))
+   (let ((thumbnail-id (or
+                        ;; Newly set.
+                        (ewp-get "new_post_thumbnail" post)
+                        ;; Previously set.
+                        (ewp--post-thumbnail-id post)
+                        (and ewp-set-featured-image
+                             (ewp--automatic-featured-image)))))
+     (and thumbnail-id
+          ;; Wordpress doesn't like when we set the thumbnail to
+          ;; what it already is.
+          (not (equal thumbnail-id (ewp--post-thumbnail-id post)))
+          (ewp-member
+           (ewp-node 'name "post_thumbnail")
+           (ewp-value
+            (format "%d" thumbnail-id)))))))
+
 (defun ewp-blog-post (pagep post-id url user password blog-id post publishp)
   (xml-rpc-xml-to-response
    (xml-rpc-request
@@ -746,62 +851,29 @@ If ALL (the prefix), load all the posts in the blog."
       'methodCall
       (ewp-node
        'methodName
-       (cond ((and (not pagep) (not post-id)) "metaWeblog.newPost")
-	     ((and (not pagep) post-id) "metaWeblog.editPost")
-	     ((and pagep (not post-id)) "wp.newPage")
-	     ((and pagep post-id) "wp.editPage")))
+       (cond ((and (not pagep) (not post-id)) "wp.newPost")
+             ((and (not pagep) post-id) "wp.editPost")
+             ((and pagep (not post-id)) "wp.newPage")
+             ((and pagep post-id) "wp.editPage")))
       (ewp-node
        'params
-       ;; We send blog-id if it's a new post/page, but we always send
-       ;; it if it's a page.
-       (and (or pagep (not post-id))
-	    (ewp-param (ewp-node 'string (format "%s" blog-id))))
-       ;; Only send post-id if we're editing.
-       (and post-id
-	    (ewp-param (ewp-node 'string (format "%s" post-id))))
+       ;; All the wp.* methods take the blog-id first.
+       (ewp-param (ewp-node 'string (format "%s" blog-id)))
+       ;; wp.editPage wants the ID before the credentials...
+       (and pagep post-id
+            (ewp-param (ewp-node 'string (format "%s" post-id))))
        (ewp-param (ewp-node 'string user))
        (ewp-param (ewp-node 'string password))
+       ;; ... while wp.editPost wants it after.
+       (and (not pagep) post-id
+            (ewp-param (ewp-node 'string (format "%s" post-id))))
        (ewp-param
-        (ewp-node
-	 'struct
-         (ewp-member
-          (ewp-node 'name "title")
-          (ewp-value (ewp-get "title" post)))
-         (ewp-member 
-          (ewp-node 'name "description")
-          (ewp-value (ewp-get "description" post)))
-         (ewp-member
-          (ewp-node 'name "dateCreated")
-          (ewp-node 'dateTime.iso8601 (ewp-get "date" post)))
-         (and (ewp-get "categories" post)
-	      (ewp-member
-	       (ewp-node 'name "categories")
-	       (ewp-value
-                (ewp-node 'array
-			  (apply #'ewp-node
-				 'data
-				 (mapcar
-				  (lambda (cat)
-				    (ewp-value (ewp-node 'string cat)))
-				  (ewp-get "categories" post)))))))
-	 (let ((thumbnail-id (or
-			      ;; Newly set.
-			      (ewp-get "new_post_thumbnail" post)
-			      ;; Previously set.
-			      (ewp-get "wp_post_thumbnail" post)
-			      (and ewp-set-featured-image
-				   (ewp--automatic-featured-image)))))
-	   (and thumbnail-id
-		(not pagep)
-		;; Wordpress doesn't like when we set the thumbnail to
-		;; what it already is.
-		(not (equal thumbnail-id
-			    (ewp-get "wp_post_thumbnail" post)))
-		(ewp-member
-		 (ewp-node 'name "wp_post_thumbnail")
-		 (ewp-value
-		  (format "%d" thumbnail-id)))))))
-       (ewp-param (ewp-node 'boolean (if publishp "1" "0")))))))))
+        (if pagep
+            (ewp--page-struct post)
+          (ewp--post-struct post publishp)))
+       ;; Only the page methods have the "publish" parameter.
+       (and pagep
+            (ewp-param (ewp-node 'boolean (if publishp "1" "0"))))))))))
 
 (defun ewp--automatic-featured-image ()
   (save-excursion
@@ -831,8 +903,8 @@ If ALL (the prefix), load all the posts in the blog."
    (if (plusp (length scheduled))
        (- (time-convert (encode-time (iso8601-parse scheduled)) 'integer)
 	  (car (current-time-zone)))
-     (or (caddr (assoc "date_created_gmt" post))
-	 (caddr (assoc "dateCreated_gmt" post))
+     (or (caddr (assoc "post_date_gmt" post))
+	 (caddr (assoc "date_created_gmt" post))
 	 ;; Convert to universal.
 	 (- (time-convert (current-time) 'integer)
 	    (car (current-time-zone)))))))
@@ -896,7 +968,7 @@ If ALL (the prefix), load all the posts in the blog."
       (list
        (ewp-node
 	'methodCall
-        (ewp-node 'methodName "metaWeblog.newMediaObject")
+        (ewp-node 'methodName "wp.uploadFile")
 	(ewp-node
 	 'params
 	 (ewp-param (ewp-node 'string (format "%s" ewp-blog-id)))
@@ -1485,7 +1557,7 @@ If MAX (the numerical prefix), just do that many thumbnails."
       (while (re-search-forward "<a[ \n]" nil t)
 	(goto-char (match-beginning 0))
 	(let ((start (point))
-	      (thumbnail-id (cdr (assoc "wp_post_thumbnail" ewp-post))))
+	      (thumbnail-id (ewp--post-thumbnail-id ewp-post)))
 	  (when (with-syntax-table sgml-mode-syntax-table
 		  (ignore-errors
 		    (forward-sexp)
@@ -1738,7 +1810,7 @@ All normal editing commands are switched off.
 (defun ewp-get-categories (address)
   (let ((auth (ewp-auth address)))
     (xml-rpc-method-call (ewp-xmlrpc-url address)
-                       "metaWeblog.getCategories"
+                       "wp.getCategories"
                        (format "%s" ewp-blog-id)
 		       (cl-getf auth :user) (funcall (cl-getf auth :secret)))))
 
@@ -3392,11 +3464,11 @@ If given a prefix, float to the right instead."
 	(write-region (point-min) (point-max) filename))
       (delete-region (line-beginning-position) (line-end-position 2)))))
 
-(defun ewp-delete-post (blog-xmlrpc user-name password _blog-id post-id)
-  "Delete an entry from the weblog system."
+(defun ewp-delete-post (blog-xmlrpc user-name password blog-id post-id)
+  "Delete an entry from the weblog system.  Uses wp.deletePost."
   (xml-rpc-method-call blog-xmlrpc
-                       "blogger.deletePost"
-                       nil post-id user-name password t))
+                       "wp.deletePost"
+                       blog-id user-name password post-id))
 
 (defun ewp-trash-post ()
   "Trash (i.e., delete) the post under point."
@@ -3406,12 +3478,8 @@ If given a prefix, float to the right instead."
     (unless data
       (error "No post under point"))
     (when (yes-or-no-p "Really delete this post? ")
-      (let* ((auth (ewp-auth ewp-address))
-	     (all-data (xml-rpc-method-call
-			(ewp-xmlrpc-url ewp-address)
-			"metaWeblog.getPost"
-			(cdr (assoc "post_id" data))
-			(cl-getf auth :user) (funcall (cl-getf auth :secret)))))
+      (let ((all-data (ewp--get-post ewp-address
+					(cdr (assoc "post_id" data)))))
 	(put-text-property (line-beginning-position)
 			   (line-end-position)
 			   'all-data all-data)
