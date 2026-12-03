@@ -478,6 +478,12 @@ If ALL (the prefix), load all the posts in the blog."
 				     (car (current-time-zone))))))
     (insert "\n")
     (insert (or (cdr (assoc "description" post)) ""))
+    ;; wp.getPost has everything in one field, but we're using
+    ;; metaWeblog.getPost, which divides things over two fields.
+    (when-let ((more (cdr (assoc "mt_text_more" post))))
+      (when (cl-plusp (length more))
+	(ensure-empty-lines 1)
+	(insert more)))
     (goto-char (point-min))
     (ewp-save-buffer id)
     (setq-local ewp-post post)
