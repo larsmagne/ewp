@@ -2267,6 +2267,8 @@ prompt for the tag."
   "v" #'ewp-rescale-and-upload-video
   "V" #'ewp-media-rescale-video
   "r" #'ewp-rotate-media
+  "p" #'ewp-preview-media
+  "W" #'ewp-clipboard-media
   "RET" #'ewp-show-media
   "DEL" #'ewp-delete-media
   "n" #'ewp-show-media-goto-next
@@ -2494,6 +2496,15 @@ the media there instead."
     (forward-line 1))
   (ewp-show-media))
 
+(defun ewp-preview-media ()
+  "Open the media in a browser."
+  (interactive)
+  (let* ((data (get-text-property (point) 'vtable-object))
+	 (url (cdr (assoc "link" data))))
+    (unless data
+      (error "No media under point"))
+    (funcall browse-url-secondary-browser-function url)))
+
 (defun ewp-show-media ()
   "Show the media under point."
   (interactive)
@@ -2524,6 +2535,31 @@ the media there instead."
 		 :max-height (truncate (* 0.9 (frame-pixel-height)))))
 	       (let ((max-mini-window-height 0.9))
 		 (message "%s" (buffer-string))))))))))))
+
+(defun ewp-clipboard-media ()
+  "Copy the media under point to the clipboard."
+  (interactive)
+  (let* ((data (get-text-property (point) 'vtable-object))
+	 (url (cdr (assoc "link" data))))
+    (unless data
+      (error "No media under point"))
+    (url-retrieve
+     url
+     (lambda (_)
+       (goto-char (point-min))
+       (when (search-forward "\n\n")
+	 ;; We need to get the image in PNG form, because that's
+	 ;; what most web sites that accepts image pastes expect,
+	 ;; apparently.
+	 (delete-region (point-min) (point))
+	 (call-process-region (point-min) (point-max)
+			      "convert" t t nil
+			      "jpeg:-" "png:-")
+	 (apply #'call-process-region (point-min) (point-max)
+		(car ewp-clipboard-save-image-command) nil 0 nil
+		(cdr ewp-clipboard-save-image-command))
+	 (kill-buffer (current-buffer))
+	 (message "Copied the image to the clipboard"))))))
 
 (defun ewp-delete-media-1 (url user password blog-id id)
   (xml-rpc-method-call url "wp.deletePost" blog-id user password
