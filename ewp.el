@@ -3380,9 +3380,22 @@ This works in both Dired and image-triage buffers."
   (interactive)
   (save-excursion
     (dolist (elem (copy-sequence ewp-marks))
-      (vtable-goto-object elem)
-      (ewp-toggle-media-mark))))
+      (when (ewp--goto-media (cdr (assoc "attachment_id" elem)))
+	(ewp-toggle-media-mark)))))
 
+(defun ewp--goto-media (id)
+  (let ((point (point)))
+    (goto-char (point-min))
+    (if (cl-loop while (not (eobp))
+		 for current-id = (cdr (assoc "attachment_id"
+					      (vtable-current-object)))
+		 when (equal current-id id)
+		 return t
+		 do (forward-line 1))
+	t
+      (goto-char point)
+      nil)))
+    
 (defun ewp-find-mark (id)
   (cl-loop for elem in ewp-marks
 	   when (equal (cdr (assoc "attachment_id" elem)) id)
