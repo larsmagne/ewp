@@ -204,6 +204,7 @@ the resulting image on stdout.")
   "Major mode for listing Wordpress posts.
 
 All normal editing commands are switched off."
+  :interactive nil
   (setq truncate-lines t)
   (setq-local ewp-deleted-posts nil))
 
@@ -257,18 +258,20 @@ All normal editing commands are switched off."
 (defun ewp-list-posts-with-status (status)
   "List posts with a specific status."
   (interactive (list (completing-read "List status: "
-				      '("draft" "publish" "schedule"))))
+				      '("draft" "publish" "schedule")))
+	       ewp-list-mode)
   (ewp-blog ewp-address nil status nil nil t))
 
 (defun ewp-list-posts-with-category (category)
   "List posts with from a specific category."
-  (interactive (list (completing-read "Category: " (ewp-categories))))
+  (interactive (list (completing-read "Category: " (ewp-categories)))
+	       ewp-list-mode)
   (ewp-blog ewp-address nil nil category t t))
 
 (defun ewp-load-more-posts (&optional all)
   "Load more posts from the blog.
 If ALL (the prefix), load all the posts in the blog."
-  (interactive "P")
+  (interactive "P" ewp-list-mode)
   (ewp-blog ewp-address (length (ewp-current-data)) nil nil all))
 
 (defun ewp-get-pagelist (url user password blog-id)
@@ -276,7 +279,7 @@ If ALL (the prefix), load all the posts in the blog."
 
 (defun ewp-search-posts (string)
   "Search for posts that match a string."
-  (interactive "sSearch for: ")
+  (interactive "sSearch for: " ewp-list-mode)
   (let ((address ewp-address)
 	(posts (ewp-call 'ewp-get-posts ewp-address
 			 300 nil nil nil string)))
@@ -460,7 +463,7 @@ If PAGEP, ID is a page instead."
 
 (defun ewp-select-post (&optional address id)
   "Edit the post under point."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let* ((data (get-text-property (point) 'vtable-object))
          (pagep (assoc "page_id" data))
          (id (or id (if pagep
@@ -673,7 +676,7 @@ If PAGEP, ID is a page instead."
 
 (defun ewp-update-post ()
   "Update the post in the current buffer on Wordpress."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (mapc #'cancel-timer ewp--timers)
   (setq ewp--timers nil)
   (mapc #'file-notify-rm-watch ewp--notification-descriptors)
@@ -913,7 +916,7 @@ If PAGEP, ID is a page instead."
 (defun ewp-new-post (&optional address buffer
 			       title categories status)
   "Start editing a new post."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let ((address (or address ewp-address)))
     (switch-to-buffer (or buffer (generate-new-buffer "*Wordpress Post*")))
     (ewp-edit-mode)
@@ -929,7 +932,7 @@ If PAGEP, ID is a page instead."
 
 (defun ewp-new-page ()
   "Start editing a new page."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let ((address ewp-address))
     (switch-to-buffer (generate-new-buffer "*Wordpress Page*"))
     (ewp-edit-mode)
@@ -1039,7 +1042,7 @@ If PAGEP, ID is a page instead."
 
 (defun ewp-set-featured-image ()
   "Set the current post's featured image to the image under point."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (save-excursion
     (beginning-of-line)
     (cond
@@ -1073,13 +1076,13 @@ If PAGEP, ID is a page instead."
 
 (defun ewp-open-image-in-browser ()
   "Open the image under point in the secondary browser."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (funcall browse-url-secondary-browser-function
 	   (concat "file://" (ewp-current-image))))
 
 (defun ewp-transform-and-upload-images (address)
   "Look for local <img> and upload images from those to Wordpress."
-  (interactive (list ewp-address))
+  (interactive (list ewp-address) ewp-edit-mode)
   (save-excursion
     (goto-char (point-min))
     (while (re-search-forward "\\(<a [^>]+>.*?\\)?\\(<img\\(.*?\\)src=\"\\)" nil t)
@@ -1539,7 +1542,8 @@ If PAGEP, ID is a page instead."
   "Insert thumbnails.
 If MAX (the numerical prefix), just do that many thumbnails."
   (interactive (list (and current-prefix-arg
-			  (prefix-numeric-value current-prefix-arg))))
+			  (prefix-numeric-value current-prefix-arg)))
+	       ewp-edit-mode)
   (ewp-update-images max)
   (message "Inserting image thumbnails..."))
 
@@ -1640,7 +1644,7 @@ If MAX (the numerical prefix), just do that many thumbnails."
 
 (defun ewp-remove-image-thumbnails ()
   "Remove thumbnails and display hidden HTML."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (with-silent-modifications
     (save-excursion
       (goto-char (point-min))
@@ -1653,7 +1657,7 @@ If MAX (the numerical prefix), just do that many thumbnails."
 
 (defun ewp-browse ()
   "Display the blog post under point with `eww'."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let ((data (get-text-property (point) 'vtable-object)))
     (unless data
       (error "No post under point"))
@@ -1705,7 +1709,7 @@ If MAX (the numerical prefix), just do that many thumbnails."
 
 (defun ewp-preview ()
   "Preview the blog post under point."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let ((data (get-text-property (point) 'vtable-object)))
     (unless data
       (error "No post under point"))
@@ -1716,7 +1720,8 @@ If MAX (the numerical prefix), just do that many thumbnails."
 
 (defun ewp-make-post-with-image-files (files)
   "Make a post containing the current dired-marked image files."
-  (interactive (list (dired-get-marked-files nil current-prefix-arg)))
+  (interactive (list (dired-get-marked-files nil current-prefix-arg))
+	       ewp-list-mode)
   (ewp-new-post)
   (goto-char (point-max))
   (dolist (file files)
@@ -1758,11 +1763,12 @@ Uses `ewp-blog-addresses'."
 
 All normal editing commands are switched off.
 \\<ewp-list-blogs-mode-map>"
+  :interactive nil
   (setq truncate-lines t))
 
 (defun ewp-complete ()
   "Complete categories in that header."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (cond
    ((let ((completion-fail-discreetly t))
       (completion-at-point))
@@ -1825,7 +1831,7 @@ All normal editing commands are switched off.
   "Yank the current kill ring item as an <a href>.
 If SURROUND (the prefix interactively), put the <a ...></a>
 around the text between mark and point."
-  (interactive "P")
+  (interactive "P" ewp-edit-mode)
   (let ((text ""))
     (when surround
       (setq text (buffer-substring (mark) (point)))
@@ -1837,7 +1843,7 @@ around the text between mark and point."
 
 (defun ewp-insert-lyte ()
   "Insert a [lyte] tag."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (ensure-empty-lines 1)
   (insert
    (format "[lyte id='%s']\n\n"
@@ -1848,7 +1854,7 @@ around the text between mark and point."
 (defun ewp-yank-with-blockquote (&optional clipboard)
   "Yank the current kill ring item as a <blockquote>.
 If given a prefix, yank from the clipboard."
-  (interactive "P")
+  (interactive "P" ewp-edit-mode)
   (ewp--yank-block clipboard "blockquote"))
 
 (defun ewp--yank-block (clipboard tag &optional attributes)
@@ -1872,13 +1878,13 @@ If given a prefix, yank from the clipboard."
 (defun ewp-yank-with-pre (&optional clipboard)
   "Yank the current kill ring item as a <pre>.
 If given a prefix, yank from the clipboard."
-  (interactive "P")
+  (interactive "P" ewp-edit-mode)
   (ewp--yank-block clipboard "pre" "style=\"white-space: preserve nowrap;\""))
 
 (defun ewp-yank-link-with-text ()
   "Yank the current kill ring item as <a href=URL>\"TEXT\"</a>.
 Hitting the undo key once will remove the quote characters."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (set-mark (point))
   (let ((url (x-get-selection-internal 'PRIMARY 'text/x-moz-url-priv))
 	(text (current-kill 0)))
@@ -1919,13 +1925,14 @@ Hitting the undo key once will remove the quote characters."
 
 (defun ewp-insert-img (file)
   "Prompt for a file and insert an <img>."
-  (interactive "fImage file: ")
+  (interactive "fImage file: " ewp-edit-mode)
   (ewp-insert-image-data (expand-file-name file) t)
   (insert "\n\n"))
 
 (defun ewp-insert-title (title)
   "Prompt for a title and insert it in the closest <img>."
-  (interactive (list (read-string "Title: " (ewp--current-title))))
+  (interactive (list (read-string "Title: " (ewp--current-title)))
+	       ewp-edit-mode)
   (save-excursion
     (ewp--current-title t)
     (search-forward "<img" (pos-eol))
@@ -1957,7 +1964,7 @@ Hitting the undo key once will remove the quote characters."
 
 (defun ewp-insert-latest-screencast ()
   "Insert the latest screencast as a <video> element."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (ewp-insert-video-file
    (car (sort (directory-files ewp-screencast-directory
 			       t "[.]\\(webm\\|mp4\\)\\'")
@@ -1967,7 +1974,7 @@ Hitting the undo key once will remove the quote characters."
   "Prompt for a file and insert a <video> tag.
 If RESCALE (interactively, the prefix, non-interactively the
 width), rescale and convert the file to mp4."
-  (interactive "fVideo file: \nP")
+  (interactive "fVideo file: \nP" ewp-edit-mode)
   (if ewp-video-width
       (setq rescale (if rescale nil ewp-video-width))
     (setq rescale (if rescale ewp-video-width nil)))
@@ -1981,7 +1988,7 @@ width), rescale and convert the file to mp4."
 
 (defun ewp-insert-video-url (url)
   "Prompt for an URL and insert a <video> tag."
-  (interactive "sVideo URL: ")
+  (interactive "sVideo URL: " ewp-edit-mode)
   (insert (format "<video autoplay loop muted><source src=%S type=\"video/mp4\"></video>\n\n"
 		  (substring-no-properties url))))
 
@@ -1990,7 +1997,8 @@ width), rescale and convert the file to mp4."
 (defun ewp-insert-tag (tag)
   "Insert a balanced pair of tags."
   (interactive (list (completing-read "Tag: " ewp-html-tags
-				      nil nil nil 'ewp--insert-tag-history)))
+				      nil nil nil 'ewp--insert-tag-history))
+	       ewp-edit-mode)
   (when (zerop (length tag))
     (if ewp--insert-tag-history
 	(setq tag (car ewp--insert-tag-history))
@@ -2010,7 +2018,8 @@ prompt for the tag."
   (interactive (list (mark) (point)
 		     (if current-prefix-arg
 			 (completing-read "Tag: " ewp-html-tags)
-		       ewp-default-tag)))
+		       ewp-default-tag))
+	       ewp-edit-mode)
   (insert "</" tag ">")
   (setq end (point))
   (goto-char start)
@@ -2020,7 +2029,7 @@ prompt for the tag."
 
 (defun ewp-unfill-paragraph ()
   "Remove newlines from the current paragraph."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (save-excursion
     (let ((start (progn (forward-paragraph -1) (point)))
 	  (end (progn (forward-paragraph 1) (point))))
@@ -2032,7 +2041,7 @@ prompt for the tag."
 
 (defun ewp-download-and-insert-image ()
   "Download and insert the image from the URL in the kill ring."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((media (yank-media--find-matching-media "image/.*")))
     ;; The user has either chosen "Copy image" or "Copy image link" in
     ;; the browser.  If it's the former, we get the image from the
@@ -2165,7 +2174,7 @@ prompt for the tag."
 
 (defun ewp-yank-html ()
   "Yank the contents of the current X text/html selection, if any."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((data (cl-loop for type in '(PRIMARY CLIPBOARD)
 		       for data = (x-get-selection-internal type 'text/html)
 		       when data
@@ -2198,7 +2207,7 @@ prompt for the tag."
 
 (defun ewp-remove-html-layer ()
   "Remove one layer of HTML tagging."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (save-excursion
     (unless (looking-at "<\\([^ ]+\\)[^>]+>")
       (search-backward "<" nil t))
@@ -2212,7 +2221,7 @@ prompt for the tag."
 
 (defun ewp-clean-link (beg end)
   "Remove everything but the <a href=...>...</a> from the region."
-  (interactive "r")
+  (interactive "r" ewp-edit-mode)
   (let ((a (car (dom-by-tag (libxml-parse-html-region beg end) 'a))))
     (if (not a)
 	(error "No link in the region")
@@ -2280,6 +2289,7 @@ prompt for the tag."
 
 All normal editing commands are switched off.
 \\<ewp-list-media-mode-map>"
+  :interactive nil
   (setq truncate-lines t)
   (setq-local ewp-marks nil))
 
@@ -2410,7 +2420,7 @@ All normal editing commands are switched off.
 
 (defun ewp-load-more-media ()
   "Load more media from the blog."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (ewp-list-media ewp-address (ewp-current-data)))
 
 (defun ewp-upload-media (file address)
@@ -2418,7 +2428,8 @@ All normal editing commands are switched off.
   (interactive
    (list (read-file-name "File to upload: ")
 	 (or (and (boundp 'ewp-address) ewp-address)
-	     (completing-read "Blog address: " ewp-blog-addresses))))
+	     (completing-read "Blog address: " ewp-blog-addresses)))
+   ewp-list-media-mode)
   (let* ((result (ewp-upload-file address file))
 	 (url (cdr (assoc "url" result))))
     (setq url (replace-regexp-in-string "-scaled" "" url))
@@ -2431,7 +2442,7 @@ All normal editing commands are switched off.
 (defun ewp-download-media ()
   "Download the image (or image link) from the clipboard, and then upload it.
 Put the resulting URL into the kill ring."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (let ((media (yank-media--find-matching-media "image/.*"))
 	(url (gui-get-selection 'CLIPBOARD 'text/plain))
 	(address ewp-address))
@@ -2483,21 +2494,21 @@ Put the resulting URL into the kill ring."
     (message "Copied %s" url)))
 
 (defun ewp-rescale-and-upload-video (file width)
-  (interactive "fVideo file: \nnWidth: ")
+  (interactive "fVideo file: \nnWidth: " ewp-list-media-mode)
   (ewp-upload-media (ewp-rescale-video file width) ewp-address))
 
 (defun ewp-show-media-goto-next ()
   "Show the media under point.
 If media is currently shown, advance to the next line and show
 the media there instead."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (when (eq last-command 'ewp-show-media-goto-next)
     (forward-line 1))
   (ewp-show-media))
 
 (defun ewp-preview-media ()
   "Open the media in a browser."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (let* ((data (get-text-property (point) 'vtable-object))
 	 (url (cdr (assoc "link" data))))
     (unless data
@@ -2506,7 +2517,7 @@ the media there instead."
 
 (defun ewp-show-media ()
   "Show the media under point."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (let* ((data (get-text-property (point) 'vtable-object))
 	 (url (cdr (assoc "link" data))))
     (cond
@@ -2541,7 +2552,8 @@ If TYPE, it should be a MIME image type like \"image/jpeg\".
 This defaults to \"image/png\"."
   (interactive (list (and current-prefix-arg
 			  (completing-read "Image type: "
-					   '("image/jpeg" "image/png")))))
+					   '("image/jpeg" "image/png"))))
+	       ewp-list-media-mode)
   (let* ((data (get-text-property (point) 'vtable-object))
 	 (type (or type "image/png"))
 	 (url (cdr (assoc "link" data))))
@@ -2578,7 +2590,7 @@ This defaults to \"image/png\"."
 
 (defun ewp-delete-media ()
   "Delete the media under point."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (let ((data (get-text-property (point) 'vtable-object)))
     (if (not data)
 	(error "No media under point")
@@ -2593,7 +2605,7 @@ This defaults to \"image/png\"."
 
 (defun ewp-media-rescale-video (width)
   "Resize the mp4 file under point and re-upload it."
-  (interactive "nNew width: ")
+  (interactive "nNew width: " ewp-list-media-mode)
   (let ((data (get-text-property (point) 'vtable-object))
 	(address ewp-address))
     (if (not data)
@@ -2615,7 +2627,7 @@ This defaults to \"image/png\"."
 
 (defun ewp-copy-urls-as-curl ()
   "Copy URLs as a series of curl commands."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (let ((data (get-text-property (point) 'vtable-object)))
     (if (not (or ewp-marks data))
 	(error "No media under point")
@@ -2631,7 +2643,7 @@ This defaults to \"image/png\"."
 
 (defun ewp-copy-media ()
   "Copy the media under point to the kill ring."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (let ((data (get-text-property (point) 'vtable-object)))
     (if (not (or ewp-marks data))
 	(error "No media under point")
@@ -2674,7 +2686,7 @@ This defaults to \"image/png\"."
 (defun ewp-copy-url (&optional shortlink)
   "Copy the URL under point to the kill ring.
 If SHORTLINK (interactively, the prefix), get a shortlink instead."
-  (interactive "P")
+  (interactive "P" ewp-list-media-mode)
   (let* ((data (get-text-property (point) 'vtable-object))
 	 (url (cdr (assoc "link" data))))
     ;; Link to the unscaled version of the image.
@@ -2694,7 +2706,7 @@ If SHORTLINK (interactively, the prefix), get a shortlink instead."
 (defun ewp-rotate-media ()
   "Rotate the media under point.
 The image should be rotated with `i r' first."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (let* ((data (get-text-property (point) 'vtable-object))
 	 (image (get-text-property (point) 'display))
 	 (url (cdr (assoc "link" data)))
@@ -2745,7 +2757,7 @@ The image should be rotated with `i r' first."
   "Take a screenshot and insert in the current buffer.
 DELAY (the numeric prefix) says how many seconds to wait before
 starting the screenshotting process."
-  (interactive "p")
+  (interactive "p" ewp-edit-mode)
   (let ((image (ewp--take-screenshot delay)))
     (set-mark (point))
     (ewp-insert-image-data image)
@@ -2754,7 +2766,7 @@ starting the screenshotting process."
 
 (defun ewp-import-file (file)
   "Insert FILE as a data: <img>."
-  (interactive "fImage: ")
+  (interactive "fImage: " ewp-edit-mode)
   (ewp-insert-image-data (with-temp-buffer
 			   (set-buffer-multibyte nil)
 			   (insert-file-contents-literally file)
@@ -2865,7 +2877,7 @@ If SHORTLINK, return a \"/?p=42434\" link instead of the full URL."
 
 (defun ewp-schedule ()
   "Insert a Schedule header with the current time."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (save-excursion
     (goto-char (point-min))
     (search-forward "\n\n")
@@ -2877,7 +2889,7 @@ If SHORTLINK, return a \"/?p=42434\" link instead of the full URL."
 
 (defun ewp-copy-link ()
   "Copy the URL of the blog post under point to the kill ring."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let ((data (get-text-property (point) 'vtable-object)))
     (unless data
       (error "No post under point"))
@@ -2896,7 +2908,7 @@ If SHORTLINK, return a \"/?p=42434\" link instead of the full URL."
 
 (defun ewp-html-quote-region (start end)
   "Quote some HTML entities in the region."
-  (interactive "r")
+  (interactive "r" ewp-edit-mode)
   (save-excursion
     (save-restriction
       (goto-char start)
@@ -2938,13 +2950,14 @@ If SHORTLINK, return a \"/?p=42434\" link instead of the full URL."
 
 All normal editing commands are switched off.
 \\<ewp-list-comments-mode-map>"
+  :interactive nil
   (buffer-disable-undo)
   (setq-local ewp-deleted-comments nil)
   (setq truncate-lines t))
 
 (defun ewp-list-comments (&optional address old-data)
   "List the recent comments for the blog."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let ((address (or address ewp-address)))
     (switch-to-buffer (format "*%s comments*" address))
     (ewp-list-comments-mode)
@@ -2991,7 +3004,7 @@ All normal editing commands are switched off.
 
 (defun ewp-load-more-comments ()
   "Load more comments from the blog."
-  (interactive)
+  (interactive nil ewp-list-comments-mode)
   (ewp-list-comments nil (ewp-current-data)))
 
 (defun ewp-current-data ()
@@ -3006,7 +3019,8 @@ All normal editing commands are switched off.
 
 (defun ewp-display-comment (comment)
   "Display the comment under point."
-  (interactive (list (get-text-property (point) 'vtable-object)))
+  (interactive (list (get-text-property (point) 'vtable-object))
+	       ewp-list-comments-mode)
   (unless comment
     (error "No comment under point"))
   (switch-to-buffer (format "*%s comment*" (cdr (assoc "comment_id" comment))))
@@ -3040,6 +3054,7 @@ All normal editing commands are switched off.
 
 All normal editing commands are switched off.
 \\<ewp-comment-mode-map>"
+  :interactive nil
   (setq truncate-lines t))
 
 (defun ewp-edit-comment (blog-xmlrpc user-name password blog-id comment-id data)
@@ -3084,13 +3099,13 @@ All normal editing commands are switched off.
 
 (defun ewp-approve-comment ()
   "Approve the comment under point."
-  (interactive)
+  (interactive nil ewp-list-comments-mode)
   (ewp-change-status "approve")
   (forward-line 1))
 
 (defun ewp-hold-comment ()
   "Unapprove the comment under point."
-  (interactive)
+  (interactive nil ewp-list-comments-mode)
   (ewp-change-status "hold")
   (forward-line 1))
 
@@ -3119,7 +3134,7 @@ All normal editing commands are switched off.
 
 (defun ewp-trash-comment ()
   "Trash (i.e., delete) the comment under point."
-  (interactive)
+  (interactive nil ewp-list-comments-mode)
   (let ((data (get-text-property (point) 'vtable-object)))
     (unless data
       (error "No comment under point"))
@@ -3139,7 +3154,7 @@ All normal editing commands are switched off.
 
 (defun ewp-undelete-comment ()
   "Ressurrect the previously deleted comment."
-  (interactive)
+  (interactive nil ewp-list-comments-mode)
   (unless ewp-deleted-comments
     (error "No deleted comments in the undo queue"))
   (let* ((line (pop ewp-deleted-comments))
@@ -3156,7 +3171,8 @@ All normal editing commands are switched off.
   
 (defun ewp-make-comment (comment &optional editp)
   "Reply to the comment/post under point."
-  (interactive (list (get-text-property (point) 'vtable-object)))
+  (interactive (list (get-text-property (point) 'vtable-object))
+	       ewp-list-comments-mode)
   (let ((address ewp-address))
     (unless comment
       (error "No comment under point"))
@@ -3173,7 +3189,8 @@ All normal editing commands are switched off.
 
 (defun ewp-make-comment-edit (comment)
   "Edit a comment."
-  (interactive (list (get-text-property (point) 'vtable-object)))
+  (interactive (list (get-text-property (point) 'vtable-object))
+	       ewp-list-comments-mode)
   (ewp-make-comment comment t))
 
 (defun ewp-send-comment ()
@@ -3211,7 +3228,8 @@ I.e., \"google.com\" or \"google.co.uk\"."
 (defun ewp-make-pingback (post-id url &optional address)
   "Make URL a pingback to POST-ID."
   (interactive (list (cdr (assoc "post_id" (vtable-current-object)))
-		     (read-string "Pingback URL: ")))
+		     (read-string "Pingback URL: "))
+	       ewp-list-mode)
   (setq address (or address ewp-address))
   (when (or (zerop (length url))
 	    (not (string-match "\\`http" url)))
@@ -3375,7 +3393,7 @@ This works in both Dired and image-triage buffers."
 
 (defun ewp-toggle-media-mark ()
   "Toggle the mark on the media under point."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (let* ((data (get-text-property (point) 'vtable-object))
 	 (id (cdr (assoc "attachment_id" data))))
     (unless data
@@ -3388,7 +3406,7 @@ This works in both Dired and image-triage buffers."
 
 (defun ewp-remove-media-marks ()
   "Remove the mark from all media items."
-  (interactive)
+  (interactive nil ewp-list-media-mode)
   (save-excursion
     (dolist (elem (copy-sequence ewp-marks))
       (when (ewp--goto-media (cdr (assoc "attachment_id" elem)))
@@ -3415,7 +3433,7 @@ This works in both Dired and image-triage buffers."
 (defun ewp-float-image (&optional right)
   "Float the image under point to the left (and make it smaller visually).
 If given a prefix, float to the right instead."
-  (interactive "P")
+  (interactive "P" ewp-edit-mode)
   (beginning-of-line)
   (let ((image (get-text-property (point) 'display))
 	(start (point)))
@@ -3429,7 +3447,7 @@ If given a prefix, float to the right instead."
 
 (defun ewp-fix-aspect-ratio ()
   "Fix the aspect ratio of the image under point."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((image (get-text-property (point) 'display))
 	new-data)
     (when (or (not image)
@@ -3459,7 +3477,7 @@ If given a prefix, float to the right instead."
 
 (defun ewp-extend-image ()
   "Make the image under point taller."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((image (get-text-property (point) 'display))
 	new-data)
     (when (or (not image)
@@ -3505,7 +3523,7 @@ If given a prefix, float to the right instead."
 
 (defun ewp-save-image (filename)
   "Save the image under point."
-  (interactive "FFilename: ")
+  (interactive "FFilename: " ewp-edit-mode)
   (let ((image (get-text-property (point) 'display)))
     (when (or (not image)
 	      (not (consp image))
@@ -3532,7 +3550,7 @@ If given a prefix, float to the right instead."
 
 (defun ewp-trash-post ()
   "Trash (i.e., delete) the post under point."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let ((data (get-text-property (point) 'vtable-object))
 	(inhibit-read-only t))
     (unless data
@@ -3558,7 +3576,7 @@ If given a prefix, float to the right instead."
 
 (defun ewp-undelete-post ()
   "Ressurrect the previously deleted post."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (unless ewp-deleted-posts
     (error "No deleted posts in the undo queue"))
   (let* ((line (pop ewp-deleted-posts))
@@ -3579,7 +3597,7 @@ If given a prefix, float to the right instead."
 
 (defun ewp-set-image-width (width)
   "Set the width of the image under point."
-  (interactive "nImage width: ")
+  (interactive "nImage width: " ewp-edit-mode)
   (let ((image (get-text-property (point) 'display)))
     (when (or (not image)
 	      (not (consp image))
@@ -3602,7 +3620,7 @@ If given a prefix, float to the right instead."
 
 (defun ewp-toggle-thumbnail ()
   "Toggle whether the image under point is the thumbnail for the post."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((image (get-text-property (point) 'display))
 	match status)
     (when (or (not image)
@@ -3675,7 +3693,6 @@ If given a prefix, float to the right instead."
 	      (dom-print dom))))))))
 
 (defun ewp-reupload-article (times)
-  (interactive "p")
   (dotimes (_ times)
     (let ((point (point))
 	  (buffer (current-buffer)))
@@ -3713,7 +3730,6 @@ width/height of the logo.
 If given, CALLBACK should be a function that will be called with
 the SVG object and width/height of the SVG, and should return an
 SVG object (possibly the same)."
-  (interactive "P")
   (let ((image (get-text-property (point) 'display))
 	lpos)
     (when (or (not image)
@@ -3791,7 +3807,7 @@ SVG object (possibly the same)."
 (defun ewp-trim-image (fuzz)
   "Trim (i.e., remove black borders) the image under point.
 FUZZ (the numerical prefix) says how much fuzz to apply."
-  (interactive "p")
+  (interactive "p" ewp-edit-mode)
   (let ((image (get-text-property (point) 'display))
 	new-data)
     (when (or (not image)
@@ -3822,7 +3838,7 @@ FUZZ (the numerical prefix) says how much fuzz to apply."
 
 (defun ewp-scale-image (width)
   "Resize the image under point to have a width of WIDTH."
-  (interactive "nNew width: ")
+  (interactive "nNew width: " ewp-edit-mode)
   (let ((image (get-text-property (point) 'display))
 	new-data)
     (when (or (not image)
@@ -3852,7 +3868,7 @@ FUZZ (the numerical prefix) says how much fuzz to apply."
 
 (defun ewp-copy-title-and-url ()
   "Copy the title and the URL of the post under point."
-  (interactive)
+  (interactive nil ewp-list-mode)
   (let ((data (get-text-property (point) 'vtable-object)))
     (unless data
       (error "No post under point"))
@@ -3874,7 +3890,8 @@ FUZZ (the numerical prefix) says how much fuzz to apply."
 
 (defun ewp-image-cut (&optional color)
   "Wrapper for `image-cut'."
-  (interactive (list (and current-prefix-arg (read-color "Use color: "))))
+  (interactive (list (and current-prefix-arg (read-color "Use color: ")))
+	       ewp-edit-mode)
   (ewp-image-crop
    (cond
     ((not color)
@@ -3886,7 +3903,7 @@ FUZZ (the numerical prefix) says how much fuzz to apply."
 
 (defun ewp-image-crop (&optional cut)
   "Wrapper for `image-crop'."
-  (interactive)
+  (interactive nil ewp-image-mode)
   ;; Swap back the original image file if we're displaying a smaller
   ;; resized one.
   (when-let ((image (get-text-property (point) 'display)))
@@ -3926,7 +3943,7 @@ FUZZ (the numerical prefix) says how much fuzz to apply."
 
 (defun ewp-image-view ()
   "View the image under point with an external viewer."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((file (ewp--image-file-at-point)))
     (unless file
       (user-error "No image with a file under point"))
@@ -3937,7 +3954,7 @@ FUZZ (the numerical prefix) says how much fuzz to apply."
 After Gimp exits, the image under point will be updated to the
 overwritten temporary file from Gimp (so choose \"overwrite\" in
 Gimp, and then exit when done)."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((file (ewp--image-file-at-point))
 	(start (set-marker (make-marker) (pos-bol)))
 	(end (set-marker (make-marker) (pos-bol 2))))
@@ -3953,7 +3970,7 @@ Gimp, and then exit when done)."
 
 (defun ewp-rotate-all-images ()
   "Rotate all images 270 degrees."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (while-let ((match (text-property-search-forward
 		      'display nil (lambda (_ prop)
 				     (and (consp prop)
@@ -3979,7 +3996,7 @@ If SEPARATOR, it should be a string to insert after inserting an image.
 
 If TRIM, automatically crop images.  This is useful for
 screenshots from TV, for instance."
-  (interactive "DDirectory to watch: ")
+  (interactive "DDirectory to watch: " ewp-edit-mode)
   (let* ((data (make-vector 1 nil))
 	 (files (if no-ignore-existing
 		    nil
@@ -4151,7 +4168,7 @@ screenshots from TV, for instance."
 
 (defun ewp-rescale-video (file width)
   "Rescale FILE and convert into mp4."
-  (interactive "fVideo file: \nnWidth (in pixels): ")
+  (interactive "fVideo file: \nnWidth (in pixels): " ewp-edit-mode)
   (let ((output (ewp--temp-name "video-" ".mp4")))
     (call-process "ffmpeg" nil (get-buffer-create "*video convert*") nil
 		  "-i" (expand-file-name file)
@@ -4163,7 +4180,7 @@ screenshots from TV, for instance."
 (defun ewp-time-trim-video (file seconds &optional end)
   "Trim SECONDS seconds from the start of FILE and convert into mp4.
 If END, trim from the end instead."
-  (interactive "fVideo file: \nnTrim seconds: \nP")
+  (interactive "fVideo file: \nnTrim seconds: \nP" ewp-edit-mode)
   (let ((output (ewp--temp-name "video-" ".mp4")))
     (if (not end)
 	;; Chop of the first few seconds.
@@ -4284,7 +4301,7 @@ If END, trim from the end instead."
 
 (defun ewp-concatenate-images-same-size ()
   "Concatenate the images (of the same size) after point."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((cfiles (ewp--image-files-in-buffer)))
     ;; Now we have all the image files.
     (let ((result (ewp--unique-name "ewp.jpg")))
@@ -4299,7 +4316,7 @@ If END, trim from the end instead."
 
 (defun ewp-concatenate-images-vertical-same-size ()
   "Concatenate the images (of the same size) vertically after point."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((cfiles (ewp--image-files-in-buffer)))
     ;; Now we have all the image files.
     (let ((result (ewp--unique-name "ewp.jpg")))
@@ -4314,7 +4331,7 @@ If END, trim from the end instead."
 
 (defun ewp-copy-lastest-media-url-to-kill-ring (&optional address)
   "Copy the URL of the latest media to the kill ring."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let* ((address (or address ewp-address))
 	 (data (car (ewp-call 'ewp-get-media-library address 1 0))))
     (unless data
@@ -4427,7 +4444,7 @@ If END, trim from the end instead."
   "Change the URL at point to a Wayback Machine (archive.org) URL.
 If the article being edited is an old one, find an archived
 version of the URL that's from the same time period."
-  (interactive)
+  (interactive nil ewp-edit-mode)
   (let ((url (thing-at-point 'url t))
 	(posted-date
 	 (format-time-string "%Y%m%d%H%M%S"
