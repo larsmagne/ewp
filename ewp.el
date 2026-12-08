@@ -2535,10 +2535,15 @@ the media there instead."
 	       (let ((max-mini-window-height 0.9))
 		 (message "%s" (buffer-string))))))))))))
 
-(defun ewp-clipboard-media ()
-  "Copy the media under point to the clipboard."
-  (interactive)
+(defun ewp-clipboard-media (&optional type)
+  "Copy the media under point to the clipboard.
+If TYPE, it should be a MIME image type like \"image/jpeg\".
+This defaults to \"image/png\"."
+  (interactive (list (and current-prefix-arg
+			  (completing-read "Image type: "
+					   '("image/jpeg" "image/png")))))
   (let* ((data (get-text-property (point) 'vtable-object))
+	 (type (or type "image/png"))
 	 (url (cdr (assoc "link" data))))
     (unless data
       (error "No media under point"))
@@ -2551,10 +2556,13 @@ the media there instead."
 	 ;; We need to get the image in PNG form, because that's
 	 ;; what most web sites that accepts image pastes expect,
 	 ;; apparently.
-	 (call-process-region (point-min) (point-max)
-			      "convert" t t nil
-			      "jpeg:-" "png:-")
-	 (ewp--clipboard-buffer "image/png")
+	 (let ((from (format "%s:-" (car (split-string (cdr (assoc "type" data))
+						       "/"))))
+	       (to (format "%s:-" (car (split-string type "/")))))
+	   (unless (equal from to)
+	     (call-process-region (point-min) (point-max)
+				  "convert" t t nil from to)))
+	 (ewp--clipboard-buffer type)
 	 (kill-buffer (current-buffer))
 	 (message "Copied the image to the clipboard"))))))
 
