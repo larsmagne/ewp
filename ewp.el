@@ -2272,6 +2272,7 @@ prompt for the tag."
   "u" #'ewp-copy-url
   "m" #'ewp-upload-media
   "d" #'ewp-download-media
+  "c" #'ewp-download-and-upload-clipboard
   "v" #'ewp-rescale-and-upload-video
   "V" #'ewp-media-rescale-video
   "r" #'ewp-rotate-media
@@ -2439,7 +2440,7 @@ All normal editing commands are switched off.
       (insert url)
       (copy-region-as-kill (point-min) (point-max)))))
 
-(defun ewp-download-media ()
+(defun ewp-download-and-upload-clipboard ()
   "Download the image (or image link) from the clipboard, and then upload it.
 Put the resulting URL into the kill ring."
   (interactive nil ewp-list-media-mode)
@@ -2533,7 +2534,7 @@ the media there instead."
        (lambda (_)
 	 (goto-char (point-min))
 	 (let (image)
-	   (when (search-forward "\n\n")
+	   (when (search-forward "\n\n" nil t)
 	     (setq image (buffer-substring (point) (point-max))))
 	   (kill-buffer (current-buffer))
 	   (when image
@@ -2545,6 +2546,26 @@ the media there instead."
 		 :max-height (truncate (* 0.9 (frame-pixel-height)))))
 	       (let ((max-mini-window-height 0.9))
 		 (message "%s" (buffer-string))))))))))))
+
+(defun ewp-download-media (directory)
+  "Download the media under point and write it to DIRECTORY."
+  (interactive "DDownload media to directory: " ewp-list-media-mode)
+  (let* ((data (get-text-property (point) 'vtable-object))
+	 (url (cdr (assoc "link" data))))
+    (unless data
+      (error "No media under point"))
+    (url-retrieve
+     url
+     (lambda (_)
+       (goto-char (point-min))
+       (unwind-protect
+	   (when (search-forward "\n\n" nil t)
+	     (write-region (point) (point-max)
+			   (expand-file-name
+			    (file-name-nondirectory
+			     (url-filename (url-generic-parse-url url)))
+			    directory)))
+	 (kill-buffer (current-buffer)))))))
 
 (defun ewp-clipboard-media (&optional type)
   "Copy the media under point to the clipboard.
