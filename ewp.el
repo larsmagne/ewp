@@ -626,8 +626,11 @@ If PAGEP, ID is a page instead."
 
 `ewp-address' is bound to the current blog being edited when
 `ewp-edit-mode-hook' is called."
+  ;; We want paragraph based editing, because Wordpress interprets
+  ;; every line feed as a <p>.
   (setq-local word-wrap t)
   (setq-local normal-auto-fill-function 'ignore)
+  ;; Make the headers like "Category:" complete with at TAB.
   (setq-local completion-at-point-functions
 	      (cons
 	       'ewp-complete-status
