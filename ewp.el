@@ -4252,6 +4252,9 @@ edit."
 			 'src)))
     (unless video
       (user-error "No video under point"))
+    (when (or (not ewp-trim-video-command)
+	      (not (file-exists-p ewp-trim-video-command)))
+      (user-error "Put a video editor in `ewp-trim-video-command'"))
     (let ((url (url-generic-parse-url video))
 	  (buffer (current-buffer))
 	  (point (set-marker (make-marker) (point)))
