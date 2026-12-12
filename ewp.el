@@ -4288,6 +4288,7 @@ Afterwards, update the <video> element in BUFFER near POINT."
        (if (not (file-exists-p output-file))
 	   ;; The user hit `C-c' or something in the editor.
 	   (message "Trimming/cropping edit aborted")
+	 ;; Update the <video> element with the new file name.
 	 (when (buffer-live-p buffer)
 	   (with-current-buffer buffer
 	     (save-excursion
@@ -4298,7 +4299,6 @@ Afterwards, update the <video> element in BUFFER near POINT."
 		 (replace-match (concat "file://" output-file)
 				nil t nil 1)
 		 (message "Updated <video> element"))))))))))
-		
 
 (defun ewp-concatenate-images ()
   "Concatenate the images after point."
