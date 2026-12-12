@@ -4242,7 +4242,9 @@ If END, trim from the end instead."
     (ewp-insert-video-file output)))
 
 (defun ewp-trim-video ()
-  "Trim and crop the video under point."
+  "Trim and crop the video under point.
+This uses the external `ewp-trim-video-command' program to do the
+edit."
   (interactive nil ewp-edit-mode)
   (let ((video (dom-attr (dom-by-tag (libxml-parse-html-region
 				      (pos-bol) (pos-eol))
