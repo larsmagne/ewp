@@ -118,6 +118,11 @@ Video files larger than the second element will be uploaded via ssh.
 The third element is the ssh address to upload to.
 The fourth element is the URL prefix to be used for the resulting URL.")
 
+(defvar ewp-trim-video-command "~/src/vtrim/vtrim"
+  "Command to be used to trim/crop a video.
+It will be called with two parameters: The video file to be
+ trimmed, and the name of the resulting output file.")
+
 (defvar ewp-screenshot-function #'ewp-screenshot-gnome
   "Function called to insert a screenshot in the current buffer.
 Possible functions are `ewp-screenshot-imagemagick' and
@@ -603,6 +608,7 @@ If PAGEP, ID is a page instead."
   "C-c C-v" #'ewp-insert-video-file
   "C-c C-S-v" #'ewp-insert-video-url
   "C-c C-S-s" #'ewp-insert-latest-screencast
+  "C-c C-H-v" #'ewp-trim-video
   "C-c C-l" #'ewp-insert-lyte
   "C-c C-m" #'ewp-yank-html
   "C-c C-n" #'ewp-clean-link
@@ -4234,6 +4240,63 @@ If END, trim from the end instead."
 			"-t" (format "%.2f" (- duration seconds))
 			output))))
     (ewp-insert-video-file output)))
+
+(defun ewp-trim-video ()
+  "Trim and crop the video under point."
+  (interactive nil ewp-edit-mode)
+  (let ((video (dom-attr (dom-by-tag (libxml-parse-html-region
+				      (pos-bol) (pos-eol))
+				     'source)
+			 'src)))
+    (unless video
+      (user-error "No video under point"))
+    (let ((url (url-generic-parse-url video))
+	  (buffer (current-buffer))
+	  (point (set-marker (make-marker) (point)))
+	  file)
+      (if (equal (url-type url) "file")
+	  (ewp--trim-video (url-filename url) buffer point)
+	;; We have to download the video first.
+	(setq file (concat "/tmp/ewp/"
+			   (file-name-nondirectory (url-filename url))))
+	(unless (file-exists-p "/tmp/ewp/")
+	  (make-directory "/tmp/ewp/"))
+	(url-retrieve
+	 video
+	 (lambda (_)
+	   (unwind-protect
+	       (progn
+		 (goto-char (point-min))
+		 (if (not (search-forward "\n\n" nil t))
+		     (user-error "Unable to download %s" video)
+		   (write-region (point) (point-max) file nil 'silent)
+		   (ewp--trim-video file buffer point)))
+	     (kill-buffer (current-buffer)))))))))
+
+(defun ewp--trim-video (file buffer point)
+  "Start editing FILE in an external program.
+Afterwards, update the <video> element in BUFFER near POINT."
+  (let ((output-file (ewp--temp-name
+		      "video-" (concat "." (file-name-extension file)))))
+    (make-process
+     :name "vtrim"
+     :command (list ewp-trim-video-command file output-file)
+     :sentinel
+     (lambda (&rest _)
+       (if (not (file-exists-p output-file))
+	   ;; The user hit `C-c' or something in the editor.
+	   (message "Trimming/cropping edit aborted")
+	 (when (buffer-live-p buffer)
+	   (with-current-buffer buffer
+	     (save-excursion
+	       (goto-char point)
+	       (beginning-of-line)
+	       (when (re-search-forward "<source.*src=\"\\([^\"]+\\)\""
+					(pos-eol) t)
+		 (replace-match (concat "file://" output-file)
+				nil t nil 1)
+		 (message "Updated <video> element"))))))))))
+		
 
 (defun ewp-concatenate-images ()
   "Concatenate the images after point."
