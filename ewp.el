@@ -823,6 +823,9 @@ If PAGEP, ID is a page instead."
    (ewp-member
     (ewp-node 'name "post_status")
     (ewp-value (if publishp "publish" "draft")))
+   (ewp-member
+    (ewp-node 'name "comment_status")
+    (ewp-value (or (ewp-get "comment_status" post) "open")))
    (and (ewp-get "date" post)
         (ewp-member
          (ewp-node 'name "post_date_gmt")
