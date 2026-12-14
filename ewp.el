@@ -718,10 +718,12 @@ If PAGEP, ID is a page instead."
 		(buffer-substring (point) (point-max)))
 	(setcdr (assoc "title" post) (cdr (assoc "Title" headers)))
 	(setcdr (assoc "categories" post)
-		(and (cdr (assoc "Categories" headers))
-		     (mapcar #'string-trim
-			     (split-string (cdr (assoc "Categories" headers))
-					   ","))))
+		(or
+		 (and (cl-plusp (length (cdr (assoc "Categories" headers))))
+		      (mapcar #'string-trim
+			      (split-string (cdr (assoc "Categories" headers))
+					    ",")))
+		 (list "Uncategorized")))
 	(nconc post
 	       (list (cons "date"
 			   (ewp-current-time
