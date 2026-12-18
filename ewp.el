@@ -981,7 +981,7 @@ If PAGEP, ID is a page instead."
 (defun ewp--upload-file (address name type bits &optional date)
   (let ((auth (ewp-auth address)))
     (xml-rpc-xml-to-response
-     (ewp--rpc-request
+     (xml-rpc-request
       (ewp-xmlrpc-url address)
       (list
        (ewp-node
@@ -1565,7 +1565,7 @@ If MAX (the numerical prefix), just do that many thumbnails."
   "Return the ID of the image under point."
   (save-excursion
     (beginning-of-line)
-    (and (re-search-forward " wp-image-\\([0-9]+\\)" (pos-eol) t)
+    (and (re-search-forward "\\bwp-image-\\([0-9]+\\)" (pos-eol) t)
 	 (string-to-number (match-string 1)))))
 
 (defun ewp--hide-links ()
